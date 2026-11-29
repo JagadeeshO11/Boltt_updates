@@ -22,6 +22,7 @@ import androidx.core.view.WindowInsetsCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -33,6 +34,8 @@ class MainActivity : Activity() {
     private var tab = "CALENDAR"
     private var visibleMonth = YearMonth.now()
     private var selectedDate = LocalDate.now()
+    private var multiSelectMode = false
+    private val selectedDates = linkedSetOf<LocalDate>()
     private val bg = Color.rgb(10,15,29)
     private val panel = Color.rgb(22,30,49)
     private val muted = Color.rgb(157,173,197)
@@ -58,7 +61,7 @@ class MainActivity : Activity() {
     private fun card()=v().apply{setPadding(dp(15),dp(14),dp(15),dp(14));background=shape(panel,20)}
     private fun btn(s:String,p:Boolean=false)=t(s,13f,Color.WHITE,true).apply{gravity=Gravity.CENTER;setPadding(dp(10),dp(11),dp(10),dp(11));background=shape(if(p)accent else Color.rgb(42,52,75),14);isClickable=true;isFocusable=true}
     private val months=arrayOf("జనవరి","ఫిబ్రవరి","మార్చి","ఏప్రిల్","మే","జూన్","జూలై","ఆగస్టు","సెప్టెంబర్","అక్టోబర్","నవంబర్","డిసెంబర్")
-    private fun shiftType()=prefs.getString("shift_type","DAY")?:"DAY"
+    private fun shiftType()=prefs.getString("shift_type","B")?.let { when(it) { "DAY"->"B"; "NIGHT"->"C"; else->it } }?:"B"
     private fun shiftStart()=prefs.getString("shift_start","07:00")?:"07:00"
     private fun shiftEnd()=prefs.getString("shift_end","19:00")?:"19:00"
     private fun eventData()=try{JSONArray(prefs.getString("calendar_events","[]"))}catch(_:Exception){JSONArray()}
@@ -69,7 +72,7 @@ class MainActivity : Activity() {
         val head=v().apply{setPadding(dp(19),dp(17),dp(19),dp(10))}
         val brand=h();brand.addView(t("BOLTT",21f,Color.WHITE,true));brand.addView(t(" SHIFT",21f,mint,true));brand.addView(View(this),LinearLayout.LayoutParams(0,1,1f));brand.addView(t("SHIFT • LIFE • TIME",10f,muted,true))
         head.addView(brand);head.addView(t("Your personal shift calendar",12f,muted));root.addView(head)
-        val scroll=ScrollView(this).apply{clipToPadding=false;setPadding(dp(14),dp(3),dp(14),dp(12))}
+        val scroll=ScrollView(this).apply{clipToPadding=false;isVerticalScrollBarEnabled=false;isHorizontalScrollBarEnabled=false;overScrollMode=View.OVER_SCROLL_NEVER;setPadding(dp(16),dp(8),dp(16),dp(16))}
         content=v();scroll.addView(content);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         val nav=h().apply{setPadding(dp(6),dp(7),dp(6),dp(8));setBackgroundColor(Color.rgb(14,21,37))}
         listOf("CALENDAR" to "Calendar","ALARMS" to "Alarms","SHIFT" to "Shift","ROUTINE" to "Routine").forEach{(key,label)->
@@ -97,6 +100,18 @@ class MainActivity : Activity() {
         shortcutRow.addView(View(this),LinearLayout.LayoutParams(dp(6),1))
         shortcutRow.addView(btn("↻ Roster").apply{setOnClickListener{quickRoster()}},LinearLayout.LayoutParams(0,dp(42),1f))
         shortcuts.addView(shortcutRow);content.addView(shortcuts);content.addView(gap(9))
+        if(multiSelectMode){
+            val bulk=card()
+            bulk.addView(t("${selectedDates.size} dates selected",15f,mint,true));bulk.addView(gap(7))
+            val br=h()
+            br.addView(btn("Assign shift",true).apply{setOnClickListener{assignSelectedDates()}},LinearLayout.LayoutParams(0,dp(43),1f))
+            br.addView(View(this),LinearLayout.LayoutParams(dp(7),1))
+            br.addView(btn("Clear").apply{setOnClickListener{selectedDates.clear();multiSelectMode=false;render()}},LinearLayout.LayoutParams(0,dp(43),1f))
+            bulk.addView(br);content.addView(bulk);content.addView(gap(9))
+        } else {
+            content.addView(t("Tip: long-press a date, then tap other dates to select multiple days.",11f,muted))
+            content.addView(gap(6))
+        }
         val cal=card();val mh=h()
         mh.addView(btn("‹").apply{setOnClickListener{visibleMonth=visibleMonth.minusMonths(1);selectedDate=visibleMonth.atDay(1);render()}},LinearLayout.LayoutParams(dp(44),dp(42)))
         val title=v().apply{gravity=Gravity.CENTER}
@@ -116,8 +131,11 @@ class MainActivity : Activity() {
                 val day=cell-offset+1
                 if(day in 1..visibleMonth.lengthOfMonth()){
                     val date=visibleMonth.atDay(day);val chosen=date==selectedDate;val isToday=date==today;val has=events(date).isNotEmpty()
-                    val box=v().apply{gravity=Gravity.CENTER;setPadding(0,dp(5),0,dp(3));if(chosen)background=shape(accent,12) else if(isToday)background=shape(Color.rgb(39,55,74),12);setOnClickListener{selectedDate=date;render()}}
-                    box.addView(t(day.toString(),14f,if(chosen)Color.WHITE else if(isToday)mint else Color.rgb(232,237,247),chosen||isToday).apply{gravity=Gravity.CENTER})
+                    val multiChosen=date in selectedDates
+                    val box=v().apply{gravity=Gravity.CENTER;setPadding(0,dp(5),0,dp(3));if(multiChosen)background=shape(mint,12) else if(chosen)background=shape(accent,12) else if(isToday)background=shape(Color.rgb(39,55,74),12)
+                        setOnClickListener{if(multiSelectMode){if(!selectedDates.add(date))selectedDates.remove(date)}else{selectedDate=date};render()}
+                        setOnLongClickListener{multiSelectMode=true;selectedDates.add(date);selectedDate=date;render();true}}
+                    box.addView(t(day.toString(),14f,if(multiChosen)bg else if(chosen)Color.WHITE else if(isToday)mint else Color.rgb(232,237,247),chosen||isToday||multiChosen).apply{gravity=Gravity.CENTER})
                     box.addView(t(if(has)"•" else " ",10f,gold,true).apply{gravity=Gravity.CENTER})
                     row.addView(box,LinearLayout.LayoutParams(0,dp(48),1f))
                 }else row.addView(View(this),LinearLayout.LayoutParams(0,dp(48),1f))
@@ -131,7 +149,7 @@ class MainActivity : Activity() {
         day.addView(t(selectedDate.format(DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy")),18f,Color.WHITE,true))
         day.addView(t(selectedDate.dayOfMonth.toString()+" "+months[selectedDate.monthValue-1]+" "+selectedDate.year,12f,muted));day.addView(gap(9))
         val shift=if(selectedDate==today)shiftType() else prefs.getString("shift_"+selectedDate,"NOT_SET")?:"NOT_SET"
-        val shiftText=when(shift){"DAY"->"☀ DAY SHIFT  "+shiftStart()+"–"+shiftEnd();"NIGHT"->"☾ NIGHT SHIFT  "+shiftStart()+"–"+shiftEnd();"OFF"->"✦ WEEK OFF";else->"SHIFT NOT PLANNED"}
+        val shiftText=when(shift){"B","DAY"->"☀ B SHIFT  "+shiftStart()+"–"+shiftEnd();"C","NIGHT"->"☾ C SHIFT  "+shiftStart()+"–"+shiftEnd();"OFF"->"✦ WEEK OFF";else->"SHIFT NOT PLANNED"}
         day.addView(t(shiftText,13f,mint,true));day.addView(gap(10))
         val actions=h()
         actions.addView(btn("＋ Add event",true).apply{setOnClickListener{addEvent()}},LinearLayout.LayoutParams(0,dp(43),1f))
@@ -190,12 +208,26 @@ class MainActivity : Activity() {
     }
     private fun removeEvent(id:Long){val old=eventData();val a=JSONArray();for(i in 0 until old.length()){val o=old.optJSONObject(i)?:continue;if(o.optLong("id")!=id)a.put(o)};saveEvents(a)}
     private fun setDateShift(){
-        android.app.AlertDialog.Builder(this).setTitle("Shift • "+selectedDate).setItems(arrayOf("Day shift","Night shift","Week off","Clear")){_,i->
-            val value=when(i){0->"DAY";1->"NIGHT";2->"OFF";else->"NOT_SET"}
-            prefs.edit().putString("shift_"+selectedDate,value).apply()
-            if(selectedDate==LocalDate.now())prefs.edit().putString("shift_type",value).apply()
-            render()
-        }.show()
+        android.app.AlertDialog.Builder(this).setTitle("Shift • "+selectedDate)
+            .setItems(arrayOf("B shift","C shift","Week off","Clear")){_,i->
+                val value=when(i){0->"B";1->"C";2->"OFF";else->"NOT_SET"}
+                prefs.edit().putString("shift_"+selectedDate,value).apply()
+                if(selectedDate==LocalDate.now())prefs.edit().putString("shift_type",value).apply()
+                render()
+            }.show()
+    }
+    private fun assignSelectedDates(){
+        if(selectedDates.isEmpty()){Toast.makeText(this,"Select at least one date",Toast.LENGTH_SHORT).show();return}
+        android.app.AlertDialog.Builder(this).setTitle("Assign shift to ${selectedDates.size} dates")
+            .setItems(arrayOf("B shift","C shift","Week off","Clear assignments")){_,i->
+                val value=when(i){0->"B";1->"C";2->"OFF";else->"NOT_SET"}
+                val edit=prefs.edit()
+                selectedDates.forEach{date->edit.putString("shift_"+date,value);if(date==LocalDate.now())edit.putString("shift_type",value)}
+                edit.apply()
+                val count=selectedDates.size;selectedDate=selectedDates.first();visibleMonth=YearMonth.from(selectedDate)
+                selectedDates.clear();multiSelectMode=false;render()
+                Toast.makeText(this,"Updated $count dates",Toast.LENGTH_SHORT).show()
+            }.show()
     }
     private fun quickRoster(){
         val choices=arrayOf("Day shift","Night shift","Week off","Clear roster")
@@ -255,15 +287,90 @@ class MainActivity : Activity() {
             c.addView(actions);content.addView(c);content.addView(gap(9))
         }
     }
+
     private fun shiftPage(){
-        content.addView(t("Shift planner",24f,Color.WHITE,true));content.addView(t("Set your current roster. Times are editable.",13f,muted));content.addView(gap(13))
-        val c=card();c.addView(t("SHIFT TYPE",11f,gold,true));c.addView(gap(8));val types=h()
-        listOf("DAY","NIGHT","OFF").forEach{type->types.addView(btn(type,shiftType()==type).apply{setOnClickListener{prefs.edit().putString("shift_type",type).apply();render()}},LinearLayout.LayoutParams(0,dp(46),1f));if(type!="OFF")types.addView(View(this),LinearLayout.LayoutParams(dp(6),1))}
+        content.addView(t("Shift & overtime",24f,Color.WHITE,true))
+        content.addView(t("Plan B/C shifts, then record overtime against the actual date.",13f,muted))
+        content.addView(gap(12))
+        val c=card()
+        c.addView(t("DEFAULT SHIFT TYPE",11f,gold,true));c.addView(gap(8))
+        val types=h()
+        listOf("B","C","OFF").forEach{type->
+            types.addView(btn(if(type=="OFF")"WEEK OFF" else "$type SHIFT",shiftType()==type).apply{
+                setOnClickListener{prefs.edit().putString("shift_type",type).apply();render()}
+            },LinearLayout.LayoutParams(0,dp(46),1f))
+            if(type!="OFF")types.addView(View(this),LinearLayout.LayoutParams(dp(6),1))
+        }
         c.addView(types);c.addView(gap(12))
-        c.addView(btn("SHIFT START   "+shiftStart()).apply{setOnClickListener{pickTime(shiftStart()){prefs.edit().putString("shift_start",it).apply();render()}}});c.addView(gap(8))
-        c.addView(btn("SHIFT END   "+shiftEnd()).apply{setOnClickListener{pickTime(shiftEnd()){prefs.edit().putString("shift_end",it).apply();render()}}});c.addView(gap(11))
-        c.addView(btn("Create shift start & end alarms",true).apply{setOnClickListener{upsert("Shift starts",shiftStart(),"SHIFT");upsert("Shift ends",shiftEnd(),"SHIFT");requestExact();render()}})
-        content.addView(c)
+        c.addView(t("Shift start",11f,muted));c.addView(gap(4))
+        c.addView(btn(shiftStart()).apply{setOnClickListener{pickTime(shiftStart()){prefs.edit().putString("shift_start",it).apply();render()}}})
+        c.addView(gap(8));c.addView(t("Shift end",11f,muted));c.addView(gap(4))
+        c.addView(btn(shiftEnd()).apply{setOnClickListener{pickTime(shiftEnd()){prefs.edit().putString("shift_end",it).apply();render()}}})
+        c.addView(gap(10))
+        c.addView(btn("Create / update shift alarms",true).apply{setOnClickListener{
+            upsert("Shift starts",shiftStart(),"SHIFT");upsert("Shift ends",shiftEnd(),"SHIFT");requestExact();render()
+        }})
+        content.addView(c);content.addView(gap(11))
+        val help=card()
+        help.addView(t("MULTI-DATE ROSTER",12f,mint,true))
+        help.addView(t("Open Calendar, long-press the first date, tap all other dates, then choose Assign shift. B, C, Week off and Clear are supported.",13f,Color.WHITE))
+        content.addView(help);content.addView(gap(11))
+        val ot=card()
+        ot.addView(t("OVERTIME REGISTER",12f,gold,true));ot.addView(gap(5))
+        ot.addView(t("Hourly OT is counted after your scheduled shift end. Full-day OT is logged separately.",12f,muted))
+        ot.addView(gap(9))
+        ot.addView(btn("＋ Add overtime entry",true).apply{setOnClickListener{otDialog(null)}})
+        ot.addView(gap(10))
+        val entries=otEntries().sortedByDescending{it.optString("date")}
+        if(entries.isEmpty())ot.addView(t("No overtime entries yet.",13f,muted))
+        entries.forEach{entry->
+            val id=entry.optLong("id");val date=entry.optString("date")
+            val kind=entry.optString("type");val hours=entry.optDouble("hours",0.0)
+            val row=h();val info=v()
+            info.addView(t(if(kind=="FULL_DAY")"FULL-DAY OT" else "HOURLY OT",12f,if(kind=="FULL_DAY")gold else mint,true))
+            info.addView(t(date+"  •  "+hours.toString().removeSuffix(".0")+" hours",14f,Color.WHITE,true))
+            if(kind=="HOURLY")info.addView(t("After shift end: "+entry.optString("start")+" → "+entry.optString("end"),11f,muted))
+            if(entry.optString("note").isNotBlank())info.addView(t(entry.optString("note"),11f,muted))
+            row.addView(info,LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(btn("Edit").apply{setOnClickListener{otDialog(entry)}},LinearLayout.LayoutParams(dp(58),dp(38)))
+            row.addView(View(this),LinearLayout.LayoutParams(dp(5),1))
+            row.addView(btn("×").apply{setOnClickListener{removeOt(id);render()}},LinearLayout.LayoutParams(dp(42),dp(38)))
+            ot.addView(row);ot.addView(gap(9))
+        }
+        content.addView(ot)
+    }
+    private fun otEntries():List<JSONObject>{
+        val a=try{JSONArray(prefs.getString("ot_entries","[]"))}catch(_:Exception){JSONArray()}
+        return (0 until a.length()).mapNotNull{a.optJSONObject(it)}
+    }
+    private fun saveOtEntries(items:List<JSONObject>){
+        val a=JSONArray();items.forEach{a.put(it)}
+        prefs.edit().putString("ot_entries",a.toString()).apply()
+    }
+    private fun removeOt(id:Long){saveOtEntries(otEntries().filterNot{it.optLong("id")==id})}
+    private fun otDialog(existing:JSONObject?){
+        val type=existing?.optString("type")?:"HOURLY"
+        val hours=EditText(this).apply{hint="OT hours (e.g. 1 or 8)";inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL;setTextColor(Color.WHITE);setHintTextColor(muted);setText(existing?.optString("hours","")?:"")}
+        val note=EditText(this).apply{hint="Note (optional)";setTextColor(Color.WHITE);setHintTextColor(muted);setText(existing?.optString("note","")?:"")}
+        val dateLabel=t("Date: "+(existing?.optString("date")?:selectedDate.toString()),13f,mint,true)
+        val body=v().apply{setPadding(dp(20),dp(8),dp(20),dp(4));addView(dateLabel);addView(hours);addView(note);tag=type}
+        val types=arrayOf("Hourly OT after shift","Full-day OT")
+        val current=if(type=="FULL_DAY")1 else 0
+        android.app.AlertDialog.Builder(this).setTitle(if(existing==null)"Add overtime" else "Edit overtime")
+            .setSingleChoiceItems(types,current){_,which->body.tag=if(which==1)"FULL_DAY" else "HOURLY"}
+            .setView(body).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
+                val h=hours.text.toString().toDoubleOrNull()
+                if(h==null||h<=0||h>24){Toast.makeText(this,"Enter OT hours between 0 and 24",Toast.LENGTH_SHORT).show();return@setPositiveButton}
+                val chosenType=(body.tag as? String)?:type
+                val date=existing?.optString("date")?:selectedDate.toString()
+                val startTime=shiftEnd()
+                val endTime=try{LocalTime.parse(startTime).plusMinutes((h*60).toLong()).toString().take(5)}catch(_:Exception){startTime}
+                val item=JSONObject().put("id",existing?.optLong("id")?:System.currentTimeMillis())
+                    .put("date",date).put("type",chosenType).put("hours",h).put("note",note.text.toString().trim())
+                    .put("start",if(chosenType=="HOURLY")startTime else "").put("end",if(chosenType=="HOURLY")endTime else "")
+                val all=otEntries().filterNot{it.optLong("id")==item.optLong("id")}+item
+                saveOtEntries(all);render()
+            }.show()
     }
     private fun routinePage(){
         content.addView(t("Daily routine",24f,Color.WHITE,true));content.addView(t("Checklist for workdays and rest days.",13f,muted));content.addView(gap(12))
