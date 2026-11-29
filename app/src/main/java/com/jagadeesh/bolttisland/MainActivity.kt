@@ -65,12 +65,12 @@ class MainActivity : Activity() {
     private fun shiftStart(type:String=shiftType()):String {
         val key=if(type=="C")"c_start" else "b_start"
         val fallback=if(type=="C")"19:00" else "07:00"
-        return prefs.getString(key,prefs.getString("shift_start",fallback))?:fallback
+        return prefs.getString(key,if(type=="C")fallback else prefs.getString("shift_start",fallback))?:fallback
     }
     private fun shiftEnd(type:String=shiftType()):String {
         val key=if(type=="C")"c_end" else "b_end"
         val fallback=if(type=="C")"07:00" else "19:00"
-        return prefs.getString(key,prefs.getString("shift_end",fallback))?:fallback
+        return prefs.getString(key,if(type=="C")fallback else prefs.getString("shift_end",fallback))?:fallback
     }
     private fun eventData()=try{JSONArray(prefs.getString("calendar_events","[]"))}catch(_:Exception){JSONArray()}
     private fun saveEvents(a:JSONArray){prefs.edit().putString("calendar_events",a.toString()).apply()}
@@ -311,9 +311,9 @@ class MainActivity : Activity() {
         }
         c.addView(types);c.addView(gap(12))
         c.addView(t("Shift start",11f,muted));c.addView(gap(4))
-        c.addView(btn(shiftStart()).apply{setOnClickListener{pickTime(shiftStart()){prefs.edit().putString("shift_start",it).apply();render()}}})
+        c.addView(btn(shiftStart()).apply{setOnClickListener{pickTime(shiftStart()){val key=if(shiftType()=="C")"c_start" else "b_start";prefs.edit().putString(key,it).apply();render()}}})
         c.addView(gap(8));c.addView(t("Shift end",11f,muted));c.addView(gap(4))
-        c.addView(btn(shiftEnd()).apply{setOnClickListener{pickTime(shiftEnd()){prefs.edit().putString("shift_end",it).apply();render()}}})
+        c.addView(btn(shiftEnd()).apply{setOnClickListener{pickTime(shiftEnd()){val key=if(shiftType()=="C")"c_end" else "b_end";prefs.edit().putString(key,it).apply();render()}}})
         c.addView(gap(10))
         c.addView(btn("Create / update shift alarms",true).apply{setOnClickListener{
             upsert("Shift starts",shiftStart(),"SHIFT");upsert("Shift ends",shiftEnd(),"SHIFT");requestExact();render()
