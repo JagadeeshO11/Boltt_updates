@@ -62,8 +62,16 @@ class MainActivity : Activity() {
     private fun btn(s:String,p:Boolean=false)=t(s,13f,Color.WHITE,true).apply{gravity=Gravity.CENTER;setPadding(dp(10),dp(11),dp(10),dp(11));background=shape(if(p)accent else Color.rgb(42,52,75),14);isClickable=true;isFocusable=true}
     private val months=arrayOf("జనవరి","ఫిబ్రవరి","మార్చి","ఏప్రిల్","మే","జూన్","జూలై","ఆగస్టు","సెప్టెంబర్","అక్టోబర్","నవంబర్","డిసెంబర్")
     private fun shiftType()=prefs.getString("shift_type","B")?.let { when(it) { "DAY"->"B"; "NIGHT"->"C"; else->it } }?:"B"
-    private fun shiftStart()=prefs.getString("shift_start","07:00")?:"07:00"
-    private fun shiftEnd()=prefs.getString("shift_end","19:00")?:"19:00"
+    private fun shiftStart(type:String=shiftType()):String {
+        val key=if(type=="C")"c_start" else "b_start"
+        val fallback=if(type=="C")"19:00" else "07:00"
+        return prefs.getString(key,prefs.getString("shift_start",fallback))?:fallback
+    }
+    private fun shiftEnd(type:String=shiftType()):String {
+        val key=if(type=="C")"c_end" else "b_end"
+        val fallback=if(type=="C")"07:00" else "19:00"
+        return prefs.getString(key,prefs.getString("shift_end",fallback))?:fallback
+    }
     private fun eventData()=try{JSONArray(prefs.getString("calendar_events","[]"))}catch(_:Exception){JSONArray()}
     private fun saveEvents(a:JSONArray){prefs.edit().putString("calendar_events",a.toString()).apply()}
     private fun events(date:LocalDate):List<JSONObject>{val a=eventData();return(0 until a.length()).mapNotNull{a.optJSONObject(it)}.filter{it.optString("date")==date.toString()}}
@@ -149,7 +157,7 @@ class MainActivity : Activity() {
         day.addView(t(selectedDate.format(DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy")),18f,Color.WHITE,true))
         day.addView(t(selectedDate.dayOfMonth.toString()+" "+months[selectedDate.monthValue-1]+" "+selectedDate.year,12f,muted));day.addView(gap(9))
         val shift=if(selectedDate==today)shiftType() else prefs.getString("shift_"+selectedDate,"NOT_SET")?:"NOT_SET"
-        val shiftText=when(shift){"B","DAY"->"☀ B SHIFT  "+shiftStart()+"–"+shiftEnd();"C","NIGHT"->"☾ C SHIFT  "+shiftStart()+"–"+shiftEnd();"OFF"->"✦ WEEK OFF";else->"SHIFT NOT PLANNED"}
+        val shiftText=when(shift){"B","DAY"->"☀ B SHIFT  "+shiftStart("B")+"–"+shiftEnd("B");"C","NIGHT"->"☾ C SHIFT  "+shiftStart("C")+"–"+shiftEnd("C");"OFF"->"✦ WEEK OFF";else->"SHIFT NOT PLANNED"}
         day.addView(t(shiftText,13f,mint,true));day.addView(gap(10))
         val actions=h()
         actions.addView(btn("＋ Add event",true).apply{setOnClickListener{addEvent()}},LinearLayout.LayoutParams(0,dp(43),1f))
@@ -230,10 +238,10 @@ class MainActivity : Activity() {
             }.show()
     }
     private fun quickRoster(){
-        val choices=arrayOf("Day shift","Night shift","Week off","Clear roster")
+        val choices=arrayOf("B shift","C shift","Week off","Clear roster")
         android.app.AlertDialog.Builder(this).setTitle("Apply shift to consecutive dates")
             .setItems(choices){_,which->
-                val type=when(which){0->"DAY";1->"NIGHT";2->"OFF";else->"NOT_SET"}
+                val type=when(which){0->"B";1->"C";2->"OFF";else->"NOT_SET"}
                 val picker=android.app.DatePickerDialog(this,{_,year,month,day->
                     val start=LocalDate.of(year,month+1,day)
                     val count=NumberPicker(this).apply{minValue=1;maxValue=31;value=7;wrapSelectorWheel=false}
@@ -352,18 +360,30 @@ class MainActivity : Activity() {
         val type=existing?.optString("type")?:"HOURLY"
         val hours=EditText(this).apply{hint="OT hours (e.g. 1 or 8)";inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL;setTextColor(Color.WHITE);setHintTextColor(muted);setText(existing?.optString("hours","")?:"")}
         val note=EditText(this).apply{hint="Note (optional)";setTextColor(Color.WHITE);setHintTextColor(muted);setText(existing?.optString("note","")?:"")}
-        val dateLabel=t("Date: "+(existing?.optString("date")?:selectedDate.toString()),13f,mint,true)
-        val body=v().apply{setPadding(dp(20),dp(8),dp(20),dp(4));addView(dateLabel);addView(hours);addView(note);tag=type}
+        val dateLabel=t("Date: "+(existing?.optString("date")?:selectedDate.toString()),13f,mint,true).apply{
+            setPadding(0,dp(8),0,dp(8));isClickable=true
+            setOnClickListener{
+                val d=try{LocalDate.parse(text.toString().removePrefix("Date: "))}catch(_:Exception){selectedDate}
+                android.app.DatePickerDialog(this@MainActivity,{_,year,month,day->
+                    text="Date: "+LocalDate.of(year,month+1,day).toString()
+                },d.year,d.monthValue-1,d.dayOfMonth).show()
+            }
+        }
         val types=arrayOf("Hourly OT after shift","Full-day OT")
         val current=if(type=="FULL_DAY")1 else 0
+        val typeSpinner=Spinner(this).apply{
+            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,types)
+            setSelection(current)
+        }
+        val body=v().apply{setPadding(dp(20),dp(8),dp(20),dp(4));addView(dateLabel);addView(typeSpinner);addView(hours);addView(note)}
         android.app.AlertDialog.Builder(this).setTitle(if(existing==null)"Add overtime" else "Edit overtime")
-            .setSingleChoiceItems(types,current){_,which->body.tag=if(which==1)"FULL_DAY" else "HOURLY"}
             .setView(body).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
                 val h=hours.text.toString().toDoubleOrNull()
                 if(h==null||h<=0||h>24){Toast.makeText(this,"Enter OT hours between 0 and 24",Toast.LENGTH_SHORT).show();return@setPositiveButton}
-                val chosenType=(body.tag as? String)?:type
-                val date=existing?.optString("date")?:selectedDate.toString()
-                val startTime=shiftEnd()
+                val chosenType=if(typeSpinner.selectedItemPosition==1)"FULL_DAY" else "HOURLY"
+                val date=dateLabel.text.toString().removePrefix("Date: ")
+                val assignedType=prefs.getString("shift_"+date,shiftType())?:"B"
+                val startTime=shiftEnd(if(assignedType=="NOT_SET")shiftType() else assignedType)
                 val endTime=try{LocalTime.parse(startTime).plusMinutes((h*60).toLong()).toString().take(5)}catch(_:Exception){startTime}
                 val item=JSONObject().put("id",existing?.optLong("id")?:System.currentTimeMillis())
                     .put("date",date).put("type",chosenType).put("hours",h).put("note",note.text.toString().trim())
@@ -382,8 +402,8 @@ class MainActivity : Activity() {
             r.addView(CheckBox(this).apply{text=o.optString("title");setTextColor(Color.WHITE);isChecked=o.optBoolean("done");buttonTintList=android.content.res.ColorStateList.valueOf(mint);setOnCheckedChangeListener{_,checked->updateTask(id,checked)}},LinearLayout.LayoutParams(0,-2,1f))
             r.addView(t("⋮",22f,muted).apply{setOnClickListener{taskOptions(id,o.optString("title"))}});c.addView(r);content.addView(c);content.addView(gap(7))
         }
-        val c=card();val hours=prefs.getInt("ot_hours",0);c.addView(t("OVERTIME LOG",11f,gold,true));c.addView(t("$hours hours recorded",22f,Color.WHITE,true));c.addView(gap(8))
-        val r=h();r.addView(btn("＋ 1 hour").apply{setOnClickListener{prefs.edit().putInt("ot_hours",hours+1).apply();render()}},LinearLayout.LayoutParams(0,dp(42),1f));r.addView(View(this),LinearLayout.LayoutParams(dp(7),1));r.addView(btn("Reset").apply{setOnClickListener{prefs.edit().putInt("ot_hours",0).apply();render()}},LinearLayout.LayoutParams(0,dp(42),1f));c.addView(r);content.addView(c)
+        val c=card();c.addView(t("OVERTIME REGISTER",11f,gold,true));c.addView(t("Track hourly and full-day OT with editable entries.",13f,muted));c.addView(gap(8))
+        c.addView(btn("Open OT register",true).apply{setOnClickListener{tab="SHIFT";render()}});content.addView(c)
     }
     private fun emptyCard(a:String,b:String):View=card().apply{addView(t(a,17f,Color.WHITE,true));addView(t(b,13f,muted))}
     private fun addAlarmDialog(){val input=EditText(this).apply{hint="Reminder name";setTextColor(Color.WHITE)};android.app.AlertDialog.Builder(this).setTitle("New reminder").setView(input).setNegativeButton("Cancel",null).setPositiveButton("Continue"){_,_->pickTime("07:00"){AlarmStore.add(this,input.text.toString().trim().ifBlank{"Daily reminder"},it,"CUSTOM");requestExact();render()}}.show()}
