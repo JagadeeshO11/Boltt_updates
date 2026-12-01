@@ -491,7 +491,7 @@ class MainActivity : Activity() {
             }.show()
     }
     private fun exportSalaryCsv(month:String,b:Int,c:Int,off:Int,hours:Double,full:Int,base:Double,ot:Double,night:Double,deductions:Double,net:Double){
-        val csv="Metric,Value\\nMonth,$month\\nB shifts,$b\\nC shifts,$c\\nWeek offs,$off\\nHourly OT hours,$hours\\nFull-day OT entries,$full\\nBasic + DA,%.2f\\nOT earnings,%.2f\\nNight allowance,%.2f\\nDeductions,%.2f\\nEstimated take-home,%.2f\\n".format(Locale.US,base,ot,night,deductions,net)
+        val csv="Metric,Value\nMonth,$month\nB shifts,$b\nC shifts,$c\nWeek offs,$off\nHourly OT hours,$hours\nFull-day OT entries,$full\nBasic + DA,%.2f\nOT earnings,%.2f\nNight allowance,%.2f\nDeductions,%.2f\nEstimated take-home,%.2f\n".format(Locale.US,base,ot,night,deductions,net)
         val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Boltt Shift salary report - $month");putExtra(Intent.EXTRA_TEXT,csv)}
         startActivity(Intent.createChooser(send,"Share salary report"))
     }
