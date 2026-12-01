@@ -2,7 +2,7 @@ name: Build Boltt Shift APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "nxt-shift-manager" ]
   workflow_dispatch:
 
 permissions:
