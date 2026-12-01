@@ -388,6 +388,13 @@ class MainActivity : Activity() {
                 val item=JSONObject().put("id",existing?.optLong("id")?:System.currentTimeMillis())
                     .put("date",date).put("type",chosenType).put("hours",h).put("note",note.text.toString().trim())
                     .put("start",if(chosenType=="HOURLY")startTime else "").put("end",if(chosenType=="HOURLY")endTime else "")
+                val duplicate=otEntries().any{old->
+                    old.optLong("id")!=item.optLong("id") && old.optString("date")==date &&
+                        (chosenType=="FULL_DAY" && old.optString("type")=="FULL_DAY" ||
+                         chosenType=="HOURLY" && old.optString("type")=="HOURLY" &&
+                         old.optString("start")==item.optString("start") && old.optString("end")==item.optString("end"))
+                }
+                if(duplicate){Toast.makeText(this,"A matching OT entry already exists for this date.",Toast.LENGTH_LONG).show();return@setPositiveButton}
                 val all=otEntries().filterNot{it.optLong("id")==item.optLong("id")}+item
                 saveOtEntries(all);render()
             }.show()
@@ -485,8 +492,7 @@ class MainActivity : Activity() {
     }
     private fun exportSalaryCsv(month:String,b:Int,c:Int,off:Int,hours:Double,full:Int,base:Double,ot:Double,night:Double,deductions:Double,net:Double){
         val csv="Metric,Value\\nMonth,$month\\nB shifts,$b\\nC shifts,$c\\nWeek offs,$off\\nHourly OT hours,$hours\\nFull-day OT entries,$full\\nBasic + DA,%.2f\\nOT earnings,%.2f\\nNight allowance,%.2f\\nDeductions,%.2f\\nEstimated take-home,%.2f\\n".format(Locale.US,base,ot,night,deductions,net)
-        val uri=androidx.core.content.FileProvider.getUriForFile(this,packageName+".files",java.io.File(cacheDir,"boltt-shift-$month.csv").apply{writeText(csv)})
-        val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_STREAM,uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+        val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"Boltt Shift salary report - $month");putExtra(Intent.EXTRA_TEXT,csv)}
         startActivity(Intent.createChooser(send,"Share salary report"))
     }
     private fun routinePage(){
