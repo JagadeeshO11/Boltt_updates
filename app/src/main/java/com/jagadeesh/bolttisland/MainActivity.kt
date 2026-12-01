@@ -83,7 +83,7 @@ class MainActivity : Activity() {
         val scroll=ScrollView(this).apply{clipToPadding=false;isVerticalScrollBarEnabled=false;isHorizontalScrollBarEnabled=false;overScrollMode=View.OVER_SCROLL_NEVER;setPadding(dp(16),dp(8),dp(16),dp(16))}
         content=v();scroll.addView(content);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         val nav=h().apply{setPadding(dp(6),dp(7),dp(6),dp(8));setBackgroundColor(Color.rgb(14,21,37))}
-        listOf("CALENDAR" to "Calendar","ALARMS" to "Alarms","SHIFT" to "Shift","ROUTINE" to "Routine").forEach{(key,label)->
+        listOf("CALENDAR" to "Calendar","ALARMS" to "Alarms","SHIFT" to "Shift","PAY" to "Pay","ROUTINE" to "Tasks").forEach{(key,label)->
             nav.addView(t(label,11f,if(tab==key)Color.WHITE else muted,tab==key).apply{gravity=Gravity.CENTER;setPadding(0,dp(12),0,dp(12));if(tab==key)background=shape(Color.rgb(55,53,105),13);setOnClickListener{tab=key;render()}},LinearLayout.LayoutParams(0,dp(46),1f))
         }
         root.addView(nav);setContentView(root)
@@ -93,7 +93,7 @@ class MainActivity : Activity() {
             insets
         }
         ViewCompat.requestApplyInsets(root)
-        when(tab){"CALENDAR"->calendarPage();"ALARMS"->alarmsPage();"SHIFT"->shiftPage();else->routinePage()}
+        when(tab){"CALENDAR"->calendarPage();"ALARMS"->alarmsPage();"SHIFT"->shiftPage();"PAY"->payPage();else->routinePage()}
     }
 
     private fun calendarPage(){
@@ -391,6 +391,103 @@ class MainActivity : Activity() {
                 val all=otEntries().filterNot{it.optLong("id")==item.optLong("id")}+item
                 saveOtEntries(all);render()
             }.show()
+    }
+    private fun payPref(key:String,default:Float)=prefs.getFloat("pay_"+key,default)
+    private fun payPage(){
+        val month=visibleMonth
+        val basic=payPref("basic",18300f).toDouble()
+        val da=payPref("da",0f).toDouble()
+        val salaryDays=payPref("days",22f).toDouble().coerceAtLeast(1.0)
+        val hourlyRate=payPref("hourly",175f).toDouble()
+        val fullDayRate=payPref("full_day",1600f).toDouble()
+        val nightRate=payPref("night",50f).toDouble()
+        val pf=payPref("pf",839f).toDouble()
+        val esi=payPref("esi",0f).toDouble()
+        val electricity=payPref("electricity",0f).toDouble()
+        val water=payPref("water",0f).toDouble()
+        val start=month.atDay(1);val end=month.atEndOfMonth()
+        var bDays=0;var cDays=0;var offDays=0
+        var date=start
+        while(!date.isAfter(end)){
+            val assigned=prefs.getString("shift_"+date.toString(),if(date==LocalDate.now())shiftType() else "NOT_SET")?:"NOT_SET"
+            when(assigned){"B","DAY"->bDays++;"C","NIGHT"->cDays++;"OFF"->offDays++}
+            date=date.plusDays(1)
+        }
+        val ot=otEntries().filter{it.optString("date").startsWith(month.toString())}
+        val hourlyHours=ot.filter{it.optString("type")=="HOURLY"}.sumOf{it.optDouble("hours",0.0)}
+        val fullDays=ot.count{it.optString("type")=="FULL_DAY"}
+        val otPay=hourlyHours*hourlyRate+fullDays*fullDayRate
+        val worked=bDays+cDays
+        val basePay=(basic+da)/salaryDays*worked.coerceAtMost(salaryDays.toInt())
+        val nightPay=cDays*nightRate
+        val gross=basePay+otPay+nightPay
+        val deductions=pf+esi+electricity+water
+        val net=gross-deductions
+        content.addView(t("Salary dashboard",24f,Color.WHITE,true))
+        content.addView(t("Estimate from your saved roster and OT entries.",13f,muted))
+        content.addView(gap(10))
+        val monthCard=card();val mr=h()
+        mr.addView(btn("‹").apply{setOnClickListener{visibleMonth=visibleMonth.minusMonths(1);render()}},LinearLayout.LayoutParams(dp(44),dp(40)))
+        mr.addView(t(month.month.getDisplayName(TextStyle.FULL,Locale.ENGLISH)+" "+month.year,16f,Color.WHITE,true).apply{gravity=Gravity.CENTER},LinearLayout.LayoutParams(0,-2,1f))
+        mr.addView(btn("›").apply{setOnClickListener{visibleMonth=visibleMonth.plusMonths(1);render()}},LinearLayout.LayoutParams(dp(44),dp(40)))
+        monthCard.addView(mr);content.addView(monthCard);content.addView(gap(9))
+        val total=card()
+        total.addView(t("ESTIMATED TAKE-HOME",11f,mint,true))
+        total.addView(t("₹"+"%.2f".format(Locale.US,net),30f,Color.WHITE,true))
+        total.addView(t("Gross ₹"+"%.2f".format(Locale.US,gross)+"  •  Deductions ₹"+"%.2f".format(Locale.US,deductions),11f,muted))
+        content.addView(total);content.addView(gap(9))
+        val attendance=card();attendance.addView(t("ATTENDANCE & OVERTIME",11f,Color.rgb(174,164,255),true));attendance.addView(gap(8))
+        pLine(attendance,"B shifts","$bDays days")
+        pLine(attendance,"C / night shifts","$cDays days")
+        pLine(attendance,"Week offs","$offDays days")
+        pLine(attendance,"Hourly OT","%.2f hours".format(Locale.US,hourlyHours))
+        pLine(attendance,"Full-day OT","$fullDays entries")
+        content.addView(attendance);content.addView(gap(9))
+        val breakdown=card();breakdown.addView(t("PAY BREAKDOWN",11f,gold,true));breakdown.addView(gap(8))
+        pLine(breakdown,"Basic + DA","₹"+"%.2f".format(Locale.US,basePay))
+        pLine(breakdown,"Hourly + full-day OT","₹"+"%.2f".format(Locale.US,otPay))
+        pLine(breakdown,"Night allowance","₹"+"%.2f".format(Locale.US,nightPay))
+        pLine(breakdown,"PF / ESI","₹"+"%.2f".format(Locale.US,pf+esi))
+        pLine(breakdown,"Electricity / hot water","₹"+"%.2f".format(Locale.US,electricity+water))
+        content.addView(breakdown);content.addView(gap(9))
+        content.addView(btn("⚙ Salary settings",true).apply{setOnClickListener{salarySettings()}})
+        content.addView(gap(7))
+        content.addView(btn("Export monthly report (CSV)").apply{setOnClickListener{exportSalaryCsv(month.toString(),bDays,cDays,offDays,hourlyHours,fullDays,basePay,otPay,nightPay,deductions,net)}})
+        content.addView(gap(8))
+        content.addView(t("Estimate only. Enter actual paid days and deductions in Salary settings. Existing calendar, alarms, tasks and OT data remain stored separately.",11f,muted))
+    }
+    private fun salarySettings(){
+        val fields=listOf(
+            Triple("basic","Monthly basic salary (₹)",18300f),Triple("da","Monthly DA (₹)",0f),
+            Triple("days","Paid working days per month",22f),Triple("hourly","Hourly OT rate (₹)",175f),
+            Triple("full_day","Full-day OT rate (₹)",1600f),Triple("night","Night shift allowance per C shift (₹)",50f),
+            Triple("pf","Monthly PF deduction (₹)",839f),Triple("esi","Monthly ESI deduction (₹)",0f),
+            Triple("electricity","Electricity deduction (₹)",0f),Triple("water","Hot-water deduction (₹)",0f)
+        )
+        val inputs=fields.map{(key,label,default)->
+            val input=EditText(this).apply{
+                hint=label;setSingleLine(true);inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                setTextColor(Color.WHITE);setHintTextColor(muted)
+                setText(payPref(key,default).let{if(it%1f==0f)it.toInt().toString() else it.toString()})
+            }
+            key to input
+        }
+        val body=ScrollView(this).apply{isFillViewport=true}
+        val column=v().apply{setPadding(dp(20),dp(8),dp(20),dp(8))}
+        inputs.forEach{(key,input)->column.addView(t(fields.first{it.first==key}.second,11f,muted));column.addView(input);column.addView(gap(7))}
+        body.addView(column)
+        android.app.AlertDialog.Builder(this).setTitle("Salary & OT rates").setView(body)
+            .setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
+                val edit=prefs.edit()
+                inputs.forEach{(key,input)->val value=input.text.toString().toFloatOrNull();if(value!=null&&value>=0f)edit.putFloat("pay_"+key,value)}
+                edit.apply();render()
+            }.show()
+    }
+    private fun exportSalaryCsv(month:String,b:Int,c:Int,off:Int,hours:Double,full:Int,base:Double,ot:Double,night:Double,deductions:Double,net:Double){
+        val csv="Metric,Value\\nMonth,$month\\nB shifts,$b\\nC shifts,$c\\nWeek offs,$off\\nHourly OT hours,$hours\\nFull-day OT entries,$full\\nBasic + DA,%.2f\\nOT earnings,%.2f\\nNight allowance,%.2f\\nDeductions,%.2f\\nEstimated take-home,%.2f\\n".format(Locale.US,base,ot,night,deductions,net)
+        val uri=androidx.core.content.FileProvider.getUriForFile(this,packageName+".files",java.io.File(cacheDir,"boltt-shift-$month.csv").apply{writeText(csv)})
+        val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_STREAM,uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+        startActivity(Intent.createChooser(send,"Share salary report"))
     }
     private fun routinePage(){
         content.addView(t("Daily routine",24f,Color.WHITE,true));content.addView(t("Checklist for workdays and rest days.",13f,muted));content.addView(gap(12))
