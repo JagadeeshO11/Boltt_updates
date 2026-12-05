@@ -1,8 +1,8 @@
-name: Build Boltt Shift APK
+name: Build Boltt apps
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "dynamic-island-nxt" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -25,12 +25,14 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build Boltt Shift debug APK
+      - name: Build all debug APKs
         run: gradle assembleDebug
-      - name: Upload APK artifact
+      - name: Upload debug APKs
         uses: actions/upload-artifact@v4
         with:
-          name: Boltt-Shift-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Boltt-NXT-debug-apks
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            island/build/outputs/apk/debug/island-debug.apk
           if-no-files-found: error
           retention-days: 30
