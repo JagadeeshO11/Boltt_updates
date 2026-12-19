@@ -1,8 +1,8 @@
-name: Build Boltt Shift APK
+name: Build REALME OS NXT Desktop APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "nxt-desktop" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -21,16 +21,16 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Install Gradle 8.9
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build Boltt Shift debug APK
+      - name: Build debug APK
         run: gradle assembleDebug
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Boltt-Shift-debug-apk
+          name: REALME-OS-NXT-Desktop-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
