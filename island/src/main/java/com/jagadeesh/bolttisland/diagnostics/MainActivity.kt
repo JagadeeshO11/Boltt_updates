@@ -85,7 +85,7 @@ class MainActivity : Activity() {
         page.addView(displayCard)
 
         island = TextView(this).apply {
-            text = "•"
+            text = ""
             textSize = 18f
             gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
@@ -111,10 +111,10 @@ class MainActivity : Activity() {
                 p.width = dp(widthDp)
                 p.height = dp(heightDp)
                 p.leftMargin = dp((centerX - widthDp / 2f).toInt())
-                p.topMargin = dp(2)
+                p.topMargin = dp(((rect.top + rect.bottom) / 2f / density - heightDp / 2f).toInt())
                 p.gravity = Gravity.TOP or Gravity.START
                 island.layoutParams = p
-                island.text = if (expanded) "●   BOLTT ISLAND" else "•"
+                island.text = if (expanded) "BOLTT ISLAND" else ""
                 island.background = pillBackground()
             } else {
                 island.visibility = View.GONE
@@ -163,6 +163,7 @@ class MainActivity : Activity() {
         p.width = dp(width)
         p.height = dp(height)
         p.leftMargin = dp((((r.left + r.right) / 2f / density) - width / 2f).toInt())
+        p.topMargin = dp((((r.top + r.bottom) / 2f / density) - height / 2f).toInt())
         island.layoutParams = p
         island.text = if (expanded) "●   BOLTT ISLAND" else "•"
         island.animate().scaleX(1.06f).scaleY(1.06f).setDuration(120).withEndAction {
