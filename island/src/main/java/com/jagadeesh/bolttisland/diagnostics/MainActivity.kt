@@ -2,11 +2,10 @@ package com.jagadeesh.bolttisland.diagnostics
 
 import android.app.Activity
 import android.graphics.Point
-import android.graphics.Rect
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
-import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -17,7 +16,9 @@ import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var report: TextView
-    private lateinit var root: LinearLayout
+    private lateinit var stage: FrameLayout
+    private lateinit var island: TextView
+    private var expanded = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,10 +26,12 @@ class MainActivity : Activity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        root = LinearLayout(this).apply {
+        stage = FrameLayout(this).apply {
+            setBackgroundColor(0xFF10131A.toInt())
+        }
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(28), dp(20), dp(24))
-            setBackgroundColor(0xFF10131A.toInt())
         }
         val title = TextView(this).apply {
             text = "BOLTT ISLAND\nCamera Cutout Diagnostics"
@@ -37,7 +40,7 @@ class MainActivity : Activity() {
             gravity = Gravity.START
         }
         val subtitle = TextView(this).apply {
-            text = "Live Android DisplayCutout API measurements"
+            text = "Live cutout detection + Dynamic Island preview"
             textSize = 13f
             setTextColor(0xFF9BA8BA.toInt())
             setPadding(0, dp(8), 0, dp(18))
@@ -46,16 +49,30 @@ class MainActivity : Activity() {
             textSize = 14f
             typeface = android.graphics.Typeface.MONOSPACE
             setTextColor(0xFFE4EAF4.toInt())
-            setText("Waiting for window insets…")
+            text = "Waiting for window insets…"
             setTextIsSelectable(true)
         }
-        root.addView(title)
-        root.addView(subtitle)
-        root.addView(report)
-        val scroll = ScrollView(this).apply { addView(root) }
-        setContentView(scroll)
+        content.addView(title)
+        content.addView(subtitle)
+        content.addView(report)
+        val scroll = ScrollView(this).apply { addView(content) }
+        stage.addView(scroll, FrameLayout.LayoutParams(-1, -1))
 
-        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+        island = TextView(this).apply {
+            text = "●"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundColor(0xFF000000.toInt())
+            elevation = dp(12).toFloat()
+            setPadding(dp(18), 0, dp(18), 0)
+            contentDescription = "Boltt Island preview. Tap to expand."
+            setOnClickListener { toggleIsland() }
+        }
+        stage.addView(island)
+        setContentView(stage)
+
+        ViewCompat.setOnApplyWindowInsetsListener(stage) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val cutout = insets.displayCutout
             val rects = cutout?.boundingRects.orEmpty()
@@ -70,7 +87,31 @@ class MainActivity : Activity() {
                 windowManager.defaultDisplay.rotation
             }
 
-            val lines = buildString {
+            val first = rects.firstOrNull()
+            if (first != null) {
+                // DisplayCutout bounds are physical pixels. Convert to this view's dp layout space.
+                val centerXdp = ((first.left + first.right) / 2f) / density
+                val topDp = first.top / density
+                val widthDp = if (expanded) 176 else 132
+                val heightDp = if (expanded) 48 else 38
+                val params = island.layoutParams as FrameLayout.LayoutParams
+                params.width = dp(widthDp)
+                params.height = dp(heightDp)
+                params.leftMargin = (centerXdp - widthDp / 2f).toInt().let { dp(it) }
+                params.topMargin = dp(topDp.toInt())
+                params.gravity = Gravity.TOP or Gravity.START
+                island.layoutParams = params
+                island.text = if (expanded) "●  Boltt Island   •   Active" else "●"
+                island.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.BLACK)
+                    cornerRadius = dp(heightDp / 2).toFloat()
+                    setStroke(dp(1), 0xFF252A33.toInt())
+                }
+            } else {
+                island.visibility = View.GONE
+            }
+
+            report.text = buildString {
                 appendLine("DEVICE / DISPLAY")
                 appendLine("Physical display : ${realSize.x} × ${realSize.y} px")
                 appendLine("Density          : ${String.format(Locale.US, "%.2f", density)}")
@@ -85,7 +126,6 @@ class MainActivity : Activity() {
                 appendLine("CUTOUT BOUNDING RECTANGLES (px)")
                 if (rects.isEmpty()) {
                     appendLine("No cutout rectangle reported by Android.")
-                    appendLine("Check the phone's front-camera cutout display setting.")
                 } else {
                     rects.forEachIndexed { index, rect ->
                         appendLine("Cutout ${index + 1}:")
@@ -99,20 +139,28 @@ class MainActivity : Activity() {
                     }
                 }
                 appendLine()
-                appendLine("NOTE")
-                appendLine("Rect values are Android-reported display-cutout bounds.")
-                appendLine("They are not guessed offsets. Re-check after rotation or")
-                appendLine("changing the camera-cutout display mode.")
+                appendLine("ISLAND PREVIEW")
+                appendLine("Black pill is positioned from the live cutout center.")
+                appendLine("Tap the pill to expand/collapse the preview.")
+                appendLine("This is an in-app preview, not yet a system-wide overlay.")
             }
-            report.text = lines
             insets
         }
-        ViewCompat.requestApplyInsets(root)
+        ViewCompat.requestApplyInsets(stage)
+    }
+
+    private fun toggleIsland() {
+        expanded = !expanded
+        ViewCompat.requestApplyInsets(stage)
+        island.animate().scaleX(1.04f).scaleY(1.04f).setDuration(100)
+            .withEndAction {
+                island.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
+            }.start()
     }
 
     override fun onResume() {
         super.onResume()
-        window.decorView.post { ViewCompat.requestApplyInsets(root) }
+        window.decorView.post { ViewCompat.requestApplyInsets(stage) }
     }
 
     private fun dp(value: Int): Int =
